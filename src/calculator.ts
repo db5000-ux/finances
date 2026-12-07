@@ -50,6 +50,28 @@ export interface PrepaymentPlanResult {
   schedule: MonthlyPrepaymentResult[]
 }
 
+export interface OwnerBankInput {
+  workingCapitalTarget: number
+  monthlyContributionsByYear: number[]
+  maxYears: number
+}
+
+export interface OwnerBankMonthResult {
+  month: number
+  year: number
+  monthInYear: number
+  contribution: number
+  externalCapital: number
+  ownerCapitalInBusiness: number
+  ownerBankCash: number
+}
+
+export interface OwnerBankPlanResult {
+  externalFreedomMonth: number | null
+  reserveTargetMonth: number | null
+  schedule: OwnerBankMonthResult[]
+}
+
 export function annuityPayment(principal: number, annualRate: number, months: number): number {
   if (principal <= 0 || months <= 0) return 0
   const monthlyRate = annualRate / 100 / 12
@@ -123,6 +145,48 @@ export function calculateMonthlyPrepaymentPlan(input: CalculatorInput): Prepayme
   }
 
   return { payoffMonth, totalPaidToBank, totalInterest, schedule }
+}
+
+/**
+ * Модель замещения источника оборотного капитала. Пока есть внешний капитал,
+ * взнос собственника заменяет его в обороте. После полного замещения новые
+ * взносы (из прибыли/нового денежного потока) формируют свободный резерв.
+ */
+export function calculateOwnerBankPlan(input: OwnerBankInput): OwnerBankPlanResult {
+  const target = Math.max(0, input.workingCapitalTarget)
+  const maxYears = Math.max(1, Math.round(input.maxYears))
+  let externalCapital = target
+  let ownerCapitalInBusiness = 0
+  let ownerBankCash = 0
+  let externalFreedomMonth: number | null = target === 0 ? 0 : null
+  let reserveTargetMonth: number | null = target === 0 ? 0 : null
+  const schedule: OwnerBankMonthResult[] = []
+
+  for (let month = 1; month <= maxYears * 12; month += 1) {
+    const year = Math.ceil(month / 12)
+    const monthInYear = (month - 1) % 12 + 1
+    const configured = input.monthlyContributionsByYear[Math.min(year - 1, input.monthlyContributionsByYear.length - 1)] ?? 0
+    const contribution = Math.max(0, configured)
+    const replacingExternal = Math.min(externalCapital, contribution)
+
+    externalCapital -= replacingExternal
+    ownerCapitalInBusiness += replacingExternal
+    ownerBankCash += contribution - replacingExternal
+
+    if (externalFreedomMonth === null && externalCapital <= 0.005) {
+      externalCapital = 0
+      externalFreedomMonth = month
+    }
+    if (reserveTargetMonth === null && ownerBankCash >= target - 0.005) {
+      ownerBankCash = target
+      reserveTargetMonth = month
+    }
+
+    schedule.push({ month, year, monthInYear, contribution, externalCapital, ownerCapitalInBusiness, ownerBankCash })
+    if (reserveTargetMonth !== null) break
+  }
+
+  return { externalFreedomMonth, reserveTargetMonth, schedule }
 }
 
 export function calculateFreedomPlan(input: CalculatorInput): CalculationResult {

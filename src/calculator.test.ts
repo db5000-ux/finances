@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { annuityPayment, calculateFreedomPlan, calculateInvestorPlan, calculateMonthlyPrepaymentPlan, remainingBalance } from './calculator'
+import { annuityPayment, calculateFreedomPlan, calculateInvestorPlan, calculateMonthlyPrepaymentPlan, calculateOwnerBankPlan, remainingBalance } from './calculator'
 
 describe('annuityPayment', () => {
   it('reproduces the source example accurately', () => {
@@ -88,6 +88,23 @@ describe('calculateMonthlyPrepaymentPlan', () => {
     expect(result.totalPaidToBank).toBe(120_000)
     expect(result.schedule).toHaveLength(4)
     expect(result.schedule[3].debtEnd).toBe(0)
+  })
+})
+
+describe('calculateOwnerBankPlan', () => {
+  it('keeps working capital intact and reaches a matching free reserve in month 48', () => {
+    const result = calculateOwnerBankPlan({
+      workingCapitalTarget: 900_000,
+      monthlyContributionsByYear: [20_000, 30_000, 45_000, 55_000],
+      maxYears: 10,
+    })
+
+    expect(result.externalFreedomMonth).toBe(31)
+    expect(result.reserveTargetMonth).toBe(48)
+    expect(result.schedule[35].externalCapital).toBe(0)
+    expect(result.schedule[35].ownerCapitalInBusiness).toBe(900_000)
+    expect(result.schedule[35].ownerBankCash).toBe(240_000)
+    expect(result.schedule[47].ownerBankCash).toBe(900_000)
   })
 })
 

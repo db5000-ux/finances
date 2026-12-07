@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Check, CircleHelp, RotateCcw, ShieldCheck } from 'lucide-react'
-import { annuityPayment, calculateFreedomPlan, calculateMonthlyPrepaymentPlan, type CalculatorInput } from './calculator'
+import { annuityPayment, calculateFreedomPlan, calculateMonthlyPrepaymentPlan, calculateOwnerBankPlan, type CalculatorInput } from './calculator'
 import { NumericField } from './fields'
-import { CURRENCY_LABEL, formatMoney, pluralYears } from './format'
+import { CURRENCY_LABEL, formatMoney } from './format'
 
 const DEFAULTS: CalculatorInput = {
   principal: 900_000,
@@ -17,14 +17,28 @@ export function CreditView() {
   const [input, setInput] = useState(DEFAULTS)
   const [showMethod, setShowMethod] = useState(false)
   const [showAlternative, setShowAlternative] = useState(false)
+  const [alternativeMode, setAlternativeMode] = useState<'amounts' | 'percent'>('amounts')
+  const [yearContributions, setYearContributions] = useState([20_000, 30_000, 45_000, 55_000, 55_000, 55_000])
+  const [savingsPercent, setSavingsPercent] = useState(45)
   const result = useMemo(() => calculateMonthlyPrepaymentPlan(input), [input])
-  const alternative = useMemo(() => calculateFreedomPlan({ ...input, reinvestSavingsPercent: 45, maxYears: 10 }), [input])
+  const alternative = useMemo(() => calculateFreedomPlan({ ...input, reinvestSavingsPercent: savingsPercent, maxYears: 10 }), [input, savingsPercent])
   const regularPayment = useMemo(
     () => annuityPayment(Math.max(0, input.principal), Math.max(0, input.annualRate), Math.max(1, Math.round(input.termMonths))),
     [input],
   )
   const baselineInterest = Math.max(0, regularPayment * Math.max(1, Math.round(input.termMonths)) - Math.max(0, input.principal))
   const interestSaved = Math.max(0, baselineInterest - result.totalInterest)
+  const percentageContributions = useMemo(() => {
+    const generated = alternative.schedule.map((row) => row.monthlyOwnerContribution)
+    const afterFreedom = Math.max(0, input.monthlyOwnerContribution) + regularPayment * Math.min(1, Math.max(0, savingsPercent / 100))
+    return Array.from({ length: 6 }, (_, index) => generated[index] ?? afterFreedom)
+  }, [alternative.schedule, input.monthlyOwnerContribution, regularPayment, savingsPercent])
+  const ownerBank = useMemo(() => calculateOwnerBankPlan({
+    workingCapitalTarget: input.principal,
+    monthlyContributionsByYear: alternativeMode === 'amounts' ? yearContributions : percentageContributions,
+    maxYears: 10,
+  }), [alternativeMode, input.principal, percentageContributions, yearContributions])
+  const ownerBankYearEnds = ownerBank.schedule.filter((row, index) => row.monthInYear === 12 || index === ownerBank.schedule.length - 1)
 
   const update = (key: keyof CalculatorInput, value: number) => {
     setInput((current) => ({ ...current, [key]: Number.isFinite(value) ? value : 0 }))
@@ -109,16 +123,38 @@ export function CreditView() {
           {showAlternative && <div className="monthly-content">
             <div className="monthly-explanation">
               <h3>Альтернатива: не гасить кредит досрочно</h3>
-              <p>В этой методике ежемесячные 20 000 {CURRENCY_LABEL} не перечисляются коммерческому банку. Они остаются в обороте компании как деньги собственника, а внешний кредит уменьшается только при ежегодном переоформлении. Это сравнение, а не часть основного расчёта.</p>
+              <p>В этой методике ежемесячный взнос не перечисляется коммерческому банку как досрочный платёж. Он заменяет внешний источник внутри постоянных оборотных средств компании. После полного замещения новые взносы формируют уже свободный «банк собственника» для будущих проектов.</p>
+            </div>
+            <div className="alternative-controls">
+              <div className="segmented" role="group" aria-label="Способ задания взносов">
+                <button type="button" className={`segment ${alternativeMode === 'amounts' ? 'active' : ''}`} onClick={() => setAlternativeMode('amounts')}>Суммы по годам</button>
+                <button type="button" className={`segment ${alternativeMode === 'percent' ? 'active' : ''}`} onClick={() => setAlternativeMode('percent')}>Процент экономии</button>
+              </div>
+              {alternativeMode === 'amounts' ? <div className="year-contribution-grid">
+                {yearContributions.slice(0, 5).map((value, index) => <NumericField key={index} label={`${index + 1}-й год, в месяц`} value={value} suffix={CURRENCY_LABEL} step={1_000} onChange={(next) => setYearContributions((current) => current.map((item, itemIndex) => itemIndex === index ? next : item))} />)}
+              </div> : <div className="percent-control">
+                <NumericField label="Направлять экономию во взнос" value={savingsPercent} suffix="%" max={100} hint="Взнос следующего года = исходная сумма + выбранная доля экономии банковского платежа" onChange={setSavingsPercent} />
+              </div>}
             </div>
             <div className="comparison-cards">
               <article><span>Досрочное погашение — основной вариант</span><strong>{result.payoffMonth}-й месяц</strong><small>каждый дополнительный взнос сразу уменьшает долг банку</small></article>
-              <article><span>«Банк собственника»</span><strong>{alternative.yearsToFreedom ? `${alternative.yearsToFreedom} ${pluralYears(alternative.yearsToFreedom)}` : 'более 10 лет'}</strong><small>внешний кредит замещается при ежегодном обновлении</small></article>
-              <article><span>На конец второго года</span><strong>{formatMoney(alternative.schedule[1]?.ownerCapital ?? 0)}</strong><small>уже вложено в оборот; это не свободные деньги на счёте</small></article>
+              <article><span>Внешний капитал заменён</span><strong>{ownerBank.externalFreedomMonth ? `${ownerBank.externalFreedomMonth}-й месяц` : 'не заменён'}</strong><small>после этого в обороте остаются {formatMoney(input.principal)} собственника</small></article>
+              <article><span>Свободный банк собственника</span><strong>{ownerBank.reserveTargetMonth ? `${ownerBank.reserveTargetMonth}-й месяц` : 'цель не достигнута'}</strong><small>на счёте собрано {formatMoney(input.principal)} для новых проектов</small></article>
             </div>
+            <div className="table-wrap alternative-table"><table>
+              <thead><tr><th>Период</th><th>Взнос / месяц</th><th>Оборотные средства</th><th>Из них внешние</th><th>Капитал собственника в компании</th><th>Свободно в банке собственника</th></tr></thead>
+              <tbody>{ownerBankYearEnds.map((row) => <tr key={row.month}>
+                <td data-label="Период"><strong>{row.monthInYear === 12 ? `Конец ${row.year}-го года` : `${row.month}-й месяц`}</strong></td>
+                <td data-label="Взнос / месяц">{formatMoney(row.contribution)}</td>
+                <td data-label="Оборотные средства">{formatMoney(row.externalCapital + row.ownerCapitalInBusiness)}</td>
+                <td data-label="Внешние">{formatMoney(row.externalCapital)}</td>
+                <td data-label="В компании">{formatMoney(row.ownerCapitalInBusiness)}</td>
+                <td data-label="Свободно">{formatMoney(row.ownerBankCash)}</td>
+              </tr>)}</tbody>
+            </table></div>
             <div className="alternative-verdict">
               <h3>Почему этот вариант может быть нежелателен</h3>
-              <p>Коммерческий банк дольше получает проценты, внешний долг сохраняется несколько лет, а сумма «банка собственника» существует внутри оборота и не является доступным денежным остатком. Преимущество только одно: компания не вынимает эти деньги из оборота ради досрочного погашения.</p>
+              <p>Коммерческий банк дольше получает проценты, а первые 900 000 {CURRENCY_LABEL} собственника остаются внутри оборота и не являются доступным денежным остатком. Преимущество: компания сохраняет полный объём оборотных средств. Свободные 900 000 {CURRENCY_LABEL} появляются только из последующих взносов — при заданных суммах на 48-м месяце.</p>
             </div>
           </div>}
         </div>
