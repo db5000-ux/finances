@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ArrowDown, Check, CircleHelp, RotateCcw, ShieldCheck } from 'lucide-react'
-import { calculateFreedomPlan, type CalculatorInput } from './calculator'
+import { calculateFreedomPlan, calculateMonthlyPrepaymentPlan, type CalculatorInput } from './calculator'
 import { NumericField } from './fields'
 import { CURRENCY_LABEL, decimal, formatMoney, pluralYears } from './format'
 
@@ -16,7 +16,9 @@ const DEFAULTS: CalculatorInput = {
 export function CreditView() {
   const [input, setInput] = useState(DEFAULTS)
   const [showMethod, setShowMethod] = useState(false)
+  const [showMonthly, setShowMonthly] = useState(false)
   const result = useMemo(() => calculateFreedomPlan(input), [input])
+  const prepayment = useMemo(() => calculateMonthlyPrepaymentPlan(input), [input])
   const update = (key: keyof CalculatorInput, value: number) => {
     setInput((current) => ({ ...current, [key]: Number.isFinite(value) ? value : 0 }))
   }
@@ -160,7 +162,7 @@ export function CreditView() {
               <span>03</span>
           <div>
             <h2>План по годам</h2>
-            <p>Каждый год часть внешнего займа заменяется накопленными средствами</p>
+            <p>Каждый год часть внешнего займа заменяется капиталом собственника в обороте</p>
           </div>
         </div>
 
@@ -173,7 +175,7 @@ export function CreditView() {
                 <th>Взнос собственника / мес.</th>
                 <th>Платёж банку / мес.</th>
                 <th>Экономия / мес.</th>
-                <th>Накоплено за год</th>
+                <th>Вложено собственником за год</th>
                 <th>Внешний долг в конце</th>
                 <th>Свой капитал</th>
               </tr>
@@ -186,13 +188,82 @@ export function CreditView() {
                   <td data-label="Взнос / мес.">{formatMoney(row.monthlyOwnerContribution)}</td>
                   <td data-label="Платёж банку / мес.">{formatMoney(row.monthlyBankPayment)}</td>
                   <td data-label="Экономия / мес." className="saving-cell">{formatMoney(row.savedPayment)}</td>
-                  <td data-label="Накоплено за год">{formatMoney(row.annualOwnerContribution)}</td>
+                  <td data-label="Вложено за год">{formatMoney(row.annualOwnerContribution)}</td>
                   <td data-label="Долг в конце" className={row.externalEnd === 0 ? 'success-cell' : ''}>{row.externalEnd === 0 ? 'Погашен' : formatMoney(row.externalEnd)}</td>
                   <td data-label="Свой капитал">{formatMoney(row.ownerCapital)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+        </div>
+
+        <div className="monthly-details">
+          <button className="method-toggle monthly-toggle" type="button" aria-expanded={showMonthly} onClick={() => setShowMonthly((value) => !value)}>
+            {showMonthly ? 'Скрыть помесячный расчёт' : 'Показать подробный помесячный расчёт'}
+          </button>
+          {showMonthly && (
+            <div className="monthly-content">
+              <div className="monthly-explanation">
+                <h3>Почему 600 000 — не остаток денег на счёте</h3>
+                <p>
+                  В исходной методике 240 000 первого года и 360 000 второго года уже работают в компании. Поэтому к концу второго года <strong>600 000 — это долг компании собственнику / собственный капитал в обороте</strong>, а не свободный банковский остаток. Отдельный денежный резерв к этому моменту равен 0.
+                </p>
+              </div>
+
+              <div className="comparison-cards">
+                <article>
+                  <span>Исходная методика</span>
+                  <strong>600 000 {CURRENCY_LABEL}</strong>
+                  <small>вложено в оборот за 2 года; свободными деньгами не является</small>
+                </article>
+                <article>
+                  <span>Досрочное погашение</span>
+                  <strong>{prepayment.payoffMonth ? `${prepayment.payoffMonth}-й месяц` : 'не погашен'}</strong>
+                  <small>режим банка «сокращение срока»; резерв к концу срока: {formatMoney(prepayment.ownerReserveAfterTerm)}</small>
+                </article>
+                <article>
+                  <span>Фактически банку</span>
+                  <strong>{formatMoney(prepayment.totalPaidToBank)}</strong>
+                  <small>включая {formatMoney(prepayment.totalInterest)} процентов</small>
+                </article>
+              </div>
+
+              <p className="scenario-warning">
+                Ниже — отдельный сценарий, где 20 000 {CURRENCY_LABEL} действительно уходят коммерческому банку сверх платежа в режиме «сокращение срока». В первом месяце долг уменьшается не до 880 000, потому что из обычного платежа часть идёт на проценты: 15 000 — проценты, остальное — тело кредита. Если вместо срока ежемесячно уменьшать обязательный платёж, кредит закончится только в исходном 12-м месяце.
+              </p>
+
+              <div className="table-wrap monthly-table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Месяц</th>
+                      <th>Долг в начале</th>
+                      <th>Проценты</th>
+                      <th>Платёж по графику</th>
+                      <th>Досрочно собственником</th>
+                      <th>Всего банку</th>
+                      <th>Долг в конце</th>
+                      <th>Резерв собственника</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {prepayment.schedule.map((row) => (
+                      <tr key={row.month}>
+                        <td data-label="Месяц"><strong>{row.month}</strong></td>
+                        <td data-label="Долг в начале">{formatMoney(row.debtStart)}</td>
+                        <td data-label="Проценты">{formatMoney(row.interest)}</td>
+                        <td data-label="Платёж по графику">{formatMoney(row.scheduledPayment)}</td>
+                        <td data-label="Досрочно">{formatMoney(row.ownerExtraPayment)}</td>
+                        <td data-label="Всего банку">{formatMoney(row.paidToBank)}</td>
+                        <td data-label="Долг в конце" className={row.debtEnd === 0 ? 'success-cell' : ''}>{row.debtEnd === 0 ? 'Погашен' : formatMoney(row.debtEnd)}</td>
+                        <td data-label="Резерв собственника">{formatMoney(row.ownerReserve)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
@@ -226,7 +297,7 @@ export function CreditView() {
         {showMethod && (
           <div className="method">
             <p><strong>1.</strong> Ежемесячный платёж рассчитывается по стандартной аннуитетной формуле.</p>
-            <p><strong>2.</strong> За год взносы накапливаются в «банке собственника» и при следующем обновлении кредита заменяют такую же часть внешнего капитала.</p>
+            <p><strong>2.</strong> Взносы не лежат свободными деньгами: они поступают в оборот компании и формируют её долг перед собственником. При следующем обновлении кредита на эту сумму требуется меньше внешнего капитала.</p>
             <p><strong>3.</strong> Указанная доля экономии по банковскому платежу добавляется к ежемесячному взносу следующего года.</p>
             <p><strong>4.</strong> Сумма сверх остатка внешнего долга считается стратегическим резервом.</p>
             <p><strong>5.</strong> Экономия процентов сравнивается со сценарием, где компания каждый год заново берёт исходную сумму кредита на тех же условиях.</p>

@@ -33,6 +33,25 @@ export interface CalculationResult {
   schedule: YearResult[]
 }
 
+export interface MonthlyPrepaymentResult {
+  month: number
+  debtStart: number
+  interest: number
+  scheduledPayment: number
+  ownerExtraPayment: number
+  paidToBank: number
+  debtEnd: number
+  ownerReserve: number
+}
+
+export interface PrepaymentPlanResult {
+  payoffMonth: number | null
+  totalPaidToBank: number
+  totalInterest: number
+  ownerReserveAfterTerm: number
+  schedule: MonthlyPrepaymentResult[]
+}
+
 export function annuityPayment(principal: number, annualRate: number, months: number): number {
   if (principal <= 0 || months <= 0) return 0
   const monthlyRate = annualRate / 100 / 12
@@ -49,6 +68,66 @@ export function remainingBalance(principal: number, annualRate: number, termMont
   const grown = principal * Math.pow(1 + monthlyRate, n)
   const paidDown = payment * (Math.pow(1 + monthlyRate, n) - 1) / monthlyRate
   return Math.max(0, grown - paidDown)
+}
+
+/**
+ * Альтернативный сценарий: взнос собственника отправляется банку как досрочное
+ * погашение с сокращением срока, а обязательный платёж сохраняется прежним.
+ * После закрытия кредита прежний общий месячный бюджет остаётся у собственника.
+ */
+export function calculateMonthlyPrepaymentPlan(input: CalculatorInput): PrepaymentPlanResult {
+  const principal = Math.max(0, input.principal)
+  const termMonths = Math.max(1, Math.round(input.termMonths))
+  const rate = Math.max(0, input.annualRate) / 100 / 12
+  const extra = Math.max(0, input.monthlyOwnerContribution)
+  const initialPayment = annuityPayment(principal, input.annualRate, termMonths)
+  const monthlyBudget = initialPayment + extra
+  let debt = principal
+  let reserve = 0
+  let payoffMonth: number | null = principal === 0 ? 0 : null
+  let totalPaidToBank = 0
+  let totalInterest = 0
+  const schedule: MonthlyPrepaymentResult[] = []
+
+  for (let month = 1; month <= termMonths; month += 1) {
+    const debtStart = debt
+    let interest = 0
+    let scheduledPayment = 0
+    let ownerExtraPayment = 0
+    let paidToBank = 0
+
+    if (debtStart > 0.005) {
+      interest = debtStart * rate
+      scheduledPayment = Math.min(initialPayment, debtStart + interest)
+      const remainingAfterScheduled = Math.max(0, debtStart + interest - scheduledPayment)
+      ownerExtraPayment = Math.min(extra, remainingAfterScheduled)
+      paidToBank = scheduledPayment + ownerExtraPayment
+      debt = Math.max(0, debtStart + interest - paidToBank)
+      totalPaidToBank += paidToBank
+      totalInterest += interest
+
+      if (debt <= 0.005) {
+        debt = 0
+        payoffMonth = month
+      }
+    }
+
+    // Неизрасходованная часть привычного бюджета не исчезает: после полного
+    // расчёта с банком она поступает в резерв собственника уже в этом месяце.
+    reserve += Math.max(0, monthlyBudget - paidToBank)
+    schedule.push({
+      month,
+      debtStart,
+      interest,
+      scheduledPayment,
+      ownerExtraPayment,
+      paidToBank,
+      debtEnd: debt,
+      ownerReserve: reserve,
+    })
+  }
+
+  return { payoffMonth, totalPaidToBank, totalInterest, ownerReserveAfterTerm: reserve, schedule }
 }
 
 export function calculateFreedomPlan(input: CalculatorInput): CalculationResult {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { annuityPayment, calculateFreedomPlan, calculateInvestorPlan, remainingBalance } from './calculator'
+import { annuityPayment, calculateFreedomPlan, calculateInvestorPlan, calculateMonthlyPrepaymentPlan, remainingBalance } from './calculator'
 
 describe('annuityPayment', () => {
   it('reproduces the source example accurately', () => {
@@ -52,6 +52,42 @@ describe('calculateFreedomPlan', () => {
     expect(result.baselineTotal).toBeLessThan(result.schedule[0].externalStart)
     expect(result.baselineInterest).toBeGreaterThan(0)
     expect(result.interestSaved).toBeLessThan(5_000_000)
+  })
+})
+
+describe('calculateMonthlyPrepaymentPlan', () => {
+  it('separates interest, scheduled principal and the owner extra payment', () => {
+    const result = calculateMonthlyPrepaymentPlan({
+      principal: 900_000,
+      annualRate: 20,
+      termMonths: 12,
+      monthlyOwnerContribution: 20_000,
+      reinvestSavingsPercent: 45,
+      maxYears: 10,
+    })
+
+    expect(result.schedule[0].interest).toBeCloseTo(15_000, 2)
+    expect(result.schedule[0].scheduledPayment).toBeCloseTo(83_371.06, 2)
+    expect(result.schedule[0].ownerExtraPayment).toBe(20_000)
+    expect(result.schedule[0].debtEnd).toBeCloseTo(811_628.94, 2)
+    expect(result.payoffMonth).toBe(10)
+    expect(result.ownerReserveAfterTerm).toBeGreaterThan(240_000)
+    expect(result.ownerReserveAfterTerm).toBeLessThan(280_000)
+  })
+
+  it('keeps the full monthly budget in the owner reserve after payoff', () => {
+    const result = calculateMonthlyPrepaymentPlan({
+      principal: 120_000,
+      annualRate: 0,
+      termMonths: 12,
+      monthlyOwnerContribution: 20_000,
+      reinvestSavingsPercent: 0,
+      maxYears: 1,
+    })
+
+    expect(result.payoffMonth).toBe(4)
+    expect(result.totalPaidToBank).toBe(120_000)
+    expect(result.ownerReserveAfterTerm).toBe(240_000)
   })
 })
 

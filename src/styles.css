@@ -121,6 +121,18 @@ td { padding: 19px 18px 19px 0; border-bottom: 1px solid var(--soft-line); white
 .method { max-width: 800px; margin-top: 20px; padding-top: 8px; color: #3f4945; }
 .method p { margin: 0 0 10px; line-height: 1.55; }
 .method strong { color: var(--green); }
+.monthly-details { margin-top: 34px; padding-top: 24px; border-top: 1px solid var(--soft-line); }
+.monthly-toggle { font-size: 15px; }
+.monthly-content { margin-top: 24px; }
+.monthly-explanation { max-width: 900px; padding: 24px 28px; background: var(--red-soft); border-left: 4px solid var(--red); }
+.monthly-explanation h3 { margin: 0 0 8px; font-size: 19px; letter-spacing: -.02em; }
+.monthly-explanation p, .scenario-warning { margin: 0; font-size: 14px; line-height: 1.6; }
+.comparison-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; margin-top: 24px; background: var(--line); border: 1px solid var(--line); }
+.comparison-cards article { padding: 24px; background: var(--paper); }
+.comparison-cards span, .comparison-cards small { display: block; color: var(--muted); font-size: 11px; line-height: 1.45; }
+.comparison-cards strong { display: block; margin: 9px 0 7px; font-size: clamp(21px, 2vw, 28px); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.scenario-warning { max-width: 920px; margin-top: 24px; color: #3f4945; }
+.monthly-table-wrap { margin-top: 24px; }
 
 footer { min-height: 120px; display: flex; justify-content: space-between; align-items: center; gap: 24px; color: var(--muted); font-size: 11px; line-height: 1.5; letter-spacing: .015em; }
 footer p { margin: 0; }
@@ -179,6 +191,8 @@ footer p { margin: 0; }
   td:last-child { border-bottom: 0; }
   .audit-grid { grid-template-columns: 1fr; }
   .audit-note { grid-column: auto; }
+  .comparison-cards { grid-template-columns: 1fr; }
+  .monthly-explanation { padding: 20px; }
   footer { display: grid; align-content: center; padding: 28px 0; }
   .footer-note { text-align: left; }
 }
