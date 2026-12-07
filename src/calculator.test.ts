@@ -71,11 +71,10 @@ describe('calculateMonthlyPrepaymentPlan', () => {
     expect(result.schedule[0].ownerExtraPayment).toBe(20_000)
     expect(result.schedule[0].debtEnd).toBeCloseTo(811_628.94, 2)
     expect(result.payoffMonth).toBe(10)
-    expect(result.ownerReserveAfterTerm).toBeGreaterThan(240_000)
-    expect(result.ownerReserveAfterTerm).toBeLessThan(280_000)
+    expect(result.schedule).toHaveLength(10)
   })
 
-  it('keeps the full monthly budget in the owner reserve after payoff', () => {
+  it('stops the schedule immediately after payoff', () => {
     const result = calculateMonthlyPrepaymentPlan({
       principal: 120_000,
       annualRate: 0,
@@ -87,7 +86,8 @@ describe('calculateMonthlyPrepaymentPlan', () => {
 
     expect(result.payoffMonth).toBe(4)
     expect(result.totalPaidToBank).toBe(120_000)
-    expect(result.ownerReserveAfterTerm).toBe(240_000)
+    expect(result.schedule).toHaveLength(4)
+    expect(result.schedule[3].debtEnd).toBe(0)
   })
 })
 

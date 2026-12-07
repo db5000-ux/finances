@@ -41,14 +41,12 @@ export interface MonthlyPrepaymentResult {
   ownerExtraPayment: number
   paidToBank: number
   debtEnd: number
-  ownerReserve: number
 }
 
 export interface PrepaymentPlanResult {
   payoffMonth: number | null
   totalPaidToBank: number
   totalInterest: number
-  ownerReserveAfterTerm: number
   schedule: MonthlyPrepaymentResult[]
 }
 
@@ -73,7 +71,8 @@ export function remainingBalance(principal: number, annualRate: number, termMont
 /**
  * Альтернативный сценарий: взнос собственника отправляется банку как досрочное
  * погашение с сокращением срока, а обязательный платёж сохраняется прежним.
- * После закрытия кредита прежний общий месячный бюджет остаётся у собственника.
+ * Расчёт заканчивается сразу после полного погашения: никакого условного
+ * накопления освободившегося бюджета после закрытия кредита здесь нет.
  */
 export function calculateMonthlyPrepaymentPlan(input: CalculatorInput): PrepaymentPlanResult {
   const principal = Math.max(0, input.principal)
@@ -81,9 +80,7 @@ export function calculateMonthlyPrepaymentPlan(input: CalculatorInput): Prepayme
   const rate = Math.max(0, input.annualRate) / 100 / 12
   const extra = Math.max(0, input.monthlyOwnerContribution)
   const initialPayment = annuityPayment(principal, input.annualRate, termMonths)
-  const monthlyBudget = initialPayment + extra
   let debt = principal
-  let reserve = 0
   let payoffMonth: number | null = principal === 0 ? 0 : null
   let totalPaidToBank = 0
   let totalInterest = 0
@@ -112,9 +109,6 @@ export function calculateMonthlyPrepaymentPlan(input: CalculatorInput): Prepayme
       }
     }
 
-    // Неизрасходованная часть привычного бюджета не исчезает: после полного
-    // расчёта с банком она поступает в резерв собственника уже в этом месяце.
-    reserve += Math.max(0, monthlyBudget - paidToBank)
     schedule.push({
       month,
       debtStart,
@@ -123,11 +117,12 @@ export function calculateMonthlyPrepaymentPlan(input: CalculatorInput): Prepayme
       ownerExtraPayment,
       paidToBank,
       debtEnd: debt,
-      ownerReserve: reserve,
     })
+
+    if (debt === 0) break
   }
 
-  return { payoffMonth, totalPaidToBank, totalInterest, ownerReserveAfterTerm: reserve, schedule }
+  return { payoffMonth, totalPaidToBank, totalInterest, schedule }
 }
 
 export function calculateFreedomPlan(input: CalculatorInput): CalculationResult {
