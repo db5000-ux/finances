@@ -133,6 +133,9 @@ td { padding: 19px 18px 19px 0; border-bottom: 1px solid var(--soft-line); white
 .comparison-cards strong { display: block; margin: 9px 0 7px; font-size: clamp(21px, 2vw, 28px); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .scenario-warning { max-width: 920px; margin-top: 24px; color: #3f4945; }
 .monthly-table-wrap { margin-top: 24px; }
+.alternative-verdict { max-width: 920px; margin-top: 24px; padding: 22px 26px; background: #eef1ef; }
+.alternative-verdict h3 { margin: 0 0 8px; font-size: 17px; letter-spacing: -.015em; }
+.alternative-verdict p { margin: 0; font-size: 14px; line-height: 1.6; }
 
 footer { min-height: 120px; display: flex; justify-content: space-between; align-items: center; gap: 24px; color: var(--muted); font-size: 11px; line-height: 1.5; letter-spacing: .015em; }
 footer p { margin: 0; }

@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Check, CircleHelp, RotateCcw, ShieldCheck } from 'lucide-react'
-import { annuityPayment, calculateMonthlyPrepaymentPlan, type CalculatorInput } from './calculator'
+import { annuityPayment, calculateFreedomPlan, calculateMonthlyPrepaymentPlan, type CalculatorInput } from './calculator'
 import { NumericField } from './fields'
-import { CURRENCY_LABEL, formatMoney } from './format'
+import { CURRENCY_LABEL, formatMoney, pluralYears } from './format'
 
 const DEFAULTS: CalculatorInput = {
   principal: 900_000,
@@ -16,7 +16,9 @@ const DEFAULTS: CalculatorInput = {
 export function CreditView() {
   const [input, setInput] = useState(DEFAULTS)
   const [showMethod, setShowMethod] = useState(false)
+  const [showAlternative, setShowAlternative] = useState(false)
   const result = useMemo(() => calculateMonthlyPrepaymentPlan(input), [input])
+  const alternative = useMemo(() => calculateFreedomPlan({ ...input, reinvestSavingsPercent: 45, maxYears: 10 }), [input])
   const regularPayment = useMemo(
     () => annuityPayment(Math.max(0, input.principal), Math.max(0, input.annualRate), Math.max(1, Math.round(input.termMonths))),
     [input],
@@ -99,6 +101,27 @@ export function CreditView() {
             <td data-label="Месяц"><strong>{row.month}</strong></td><td data-label="Долг в начале">{formatMoney(row.debtStart)}</td><td data-label="Проценты">{formatMoney(row.interest)}</td><td data-label="По графику">{formatMoney(row.scheduledPayment)}</td><td data-label="Доплата">{formatMoney(row.ownerExtraPayment)}</td><td data-label="Всего банку">{formatMoney(row.paidToBank)}</td><td data-label="Погашено тела">{formatMoney(row.paidToBank - row.interest)}</td><td data-label="Долг в конце" className={row.debtEnd === 0 ? 'success-cell' : ''}>{row.debtEnd === 0 ? 'Погашен' : formatMoney(row.debtEnd)}</td>
           </tr>)}</tbody>
         </table></div>
+
+        <div className="monthly-details">
+          <button className="method-toggle monthly-toggle" type="button" aria-expanded={showAlternative} onClick={() => setShowAlternative((value) => !value)}>
+            {showAlternative ? 'Скрыть альтернативный подход' : 'Сравнить с накоплением в «банке собственника»'}
+          </button>
+          {showAlternative && <div className="monthly-content">
+            <div className="monthly-explanation">
+              <h3>Альтернатива: не гасить кредит досрочно</h3>
+              <p>В этой методике ежемесячные 20 000 {CURRENCY_LABEL} не перечисляются коммерческому банку. Они остаются в обороте компании как деньги собственника, а внешний кредит уменьшается только при ежегодном переоформлении. Это сравнение, а не часть основного расчёта.</p>
+            </div>
+            <div className="comparison-cards">
+              <article><span>Досрочное погашение — основной вариант</span><strong>{result.payoffMonth}-й месяц</strong><small>каждый дополнительный взнос сразу уменьшает долг банку</small></article>
+              <article><span>«Банк собственника»</span><strong>{alternative.yearsToFreedom ? `${alternative.yearsToFreedom} ${pluralYears(alternative.yearsToFreedom)}` : 'более 10 лет'}</strong><small>внешний кредит замещается при ежегодном обновлении</small></article>
+              <article><span>На конец второго года</span><strong>{formatMoney(alternative.schedule[1]?.ownerCapital ?? 0)}</strong><small>уже вложено в оборот; это не свободные деньги на счёте</small></article>
+            </div>
+            <div className="alternative-verdict">
+              <h3>Почему этот вариант может быть нежелателен</h3>
+              <p>Коммерческий банк дольше получает проценты, внешний долг сохраняется несколько лет, а сумма «банка собственника» существует внутри оборота и не является доступным денежным остатком. Преимущество только одно: компания не вынимает эти деньги из оборота ради досрочного погашения.</p>
+            </div>
+          </div>}
+        </div>
       </section>
 
       <section className="audit">
